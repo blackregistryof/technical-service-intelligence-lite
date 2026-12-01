@@ -16,7 +16,7 @@ export const ANALYSIS_TIME_ZONE = "Europe/Tallinn";
 export const ANALYSIS_PERIOD_DAYS = 30;
 
 /** Offset of the time zone from UTC at the given instant, in milliseconds. */
-function zoneOffsetMs(instant: number, timeZone: string): number {
+export function zoneOffsetMs(instant: number, timeZone: string): number {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     hourCycle: "h23",
@@ -49,7 +49,8 @@ export function startOfDayInZone(isoDay: string, timeZone: string = ANALYSIS_TIM
   return new Date(instant);
 }
 
-function addDays(isoDay: string, days: number): string {
+/** Calendar day arithmetic on "YYYY-MM-DD" strings (no time zone involved). */
+export function addDays(isoDay: string, days: number): string {
   const [year, month, day] = isoDay.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
