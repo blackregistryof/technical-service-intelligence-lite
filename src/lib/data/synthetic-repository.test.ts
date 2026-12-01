@@ -95,6 +95,51 @@ describe("listActiveFaultCalls", () => {
     assert.match(wo27455.latestComment.kind === "comment" ? wo27455.latestComment.text : "", /^Püsivara uuendus ei aidanud/);
   });
 
+  it("includes the recorded outcome of the most recent visit as the explicit hold reason", async () => {
+    const calls = await repository.listActiveFaultCalls();
+    assert.deepEqual(
+      calls.map((c) => [c.externalId, c.status, c.latestVisit?.outcome ?? null]),
+      [
+        ["WO-27602", "OPEN", null],
+        ["WO-27590", "OPEN", null],
+        ["WO-27570", "OPEN", null],
+        ["WO-27540", "OPEN", null],
+        ["WO-27520", "HOLD", "Ootel – kolmas osapool"],
+        ["WO-27480", "HOLD", "Ootel – varuosa"],
+        ["WO-27495", "HOLD", "Ootel – kolmas osapool"],
+        ["WO-27455", "HOLD", "Ootel – varuosa"],
+        ["WO-27410", "OPEN", "Vajab korduskülastust"],
+      ],
+    );
+    // WO-27520 has a hold reason although its latest visit has no comment: the
+    // reason comes from the recorded outcome, never from comment text.
+    const wo27520 = calls.find((c) => c.externalId === "WO-27520")!;
+    assert.equal(wo27520.latestComment.kind, "missing");
+    assert.equal(wo27520.latestVisit?.actions, "Vahetatud võrgukaabel, kontrollitud ruuterit.");
+  });
+
+  it("takes the latest action and outcome verbatim from the same visit as the latest comment", async () => {
+    const calls = await repository.listActiveFaultCalls();
+    for (const call of calls) {
+      const latest = (await repository.getWorkOrder(call.id))!.visits.at(-1);
+      if (!latest) {
+        assert.equal(call.latestVisit, null, call.externalId);
+        assert.equal(call.latestComment.kind, "no-visits", call.externalId);
+        continue;
+      }
+      assert.deepEqual(
+        call.latestVisit,
+        { visitedAt: latest.visitedAt, actions: latest.actions, outcome: latest.outcome },
+        call.externalId,
+      );
+      assert.ok(call.latestComment.kind !== "no-visits");
+      assert.equal(call.latestComment.visitedAt.getTime(), latest.visitedAt.getTime(), call.externalId);
+    }
+    // S1 WO-27455 has two visits; the list shows the second one.
+    const s1 = calls.find((c) => c.externalId === "WO-27455")!;
+    assert.equal(s1.latestVisit?.actions, "Kontrollitud lugeja ühendusi, uuendatud lugeja püsivara.");
+  });
+
   it("returns ATM details and the fault-code description", async () => {
     const [call] = await repository.listActiveFaultCalls("WO-27480");
     assert.deepEqual(call.atm, { id: "syn-atm-atm-0101", atmNumber: "ATM-0101", model: "Kassaline K5" });

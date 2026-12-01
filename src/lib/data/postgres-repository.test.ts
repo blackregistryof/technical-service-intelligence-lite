@@ -80,6 +80,10 @@ describe("compiled SQL (real Prisma query compiler, recording adapter, no databa
     // normalizeQuery trims and upper-cases; %, _ and \ are escaped so they stay literal.
     assert.ok(list.args.includes("50\\%\\_X\\\\"), JSON.stringify(list.args));
     assert.ok(!list.args.includes("50%_X\\"), "the unescaped pattern must never reach ILIKE");
+    // The latest visit's recorded action and outcome are selected with the visits.
+    const allSql = statements.map((s) => s.sql).join("\n");
+    assert.match(allSql, /"technician_visits"[\s\S]*"actions"/);
+    assert.match(allSql, /"technician_visits"[\s\S]*"outcome"/);
   });
 
   it("finds an ATM by exact, case-insensitive number with LIKE wildcards neutralised", async () => {

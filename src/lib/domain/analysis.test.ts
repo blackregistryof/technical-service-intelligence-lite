@@ -4,8 +4,10 @@ import {
   ANALYSIS_PERIOD,
   ANALYSIS_TIME_ZONE,
   isActiveFaultCall,
+  latestRecordedVisit,
   latestTechnicianComment,
   matchesQuery,
+  mostRecentVisit,
   normalizeQuery,
   periodEndingOn,
   REFERENCE_DATE,
@@ -143,6 +145,50 @@ describe("latestTechnicianComment", () => {
 
   it("treats a whitespace-only comment as missing", () => {
     assert.equal(latestTechnicianComment([visit("2026-10-22T09:00:00Z", "   ")]).kind, "missing");
+  });
+});
+
+describe("mostRecentVisit and latestRecordedVisit", () => {
+  const recorded = (visitedAt: string, actions: string, outcome: string | null, comment: string | null = null) => ({
+    ...visit(visitedAt, comment),
+    actions,
+    outcome,
+  });
+
+  it("returns null when there are no visits", () => {
+    assert.equal(mostRecentVisit([]), null);
+    assert.equal(latestRecordedVisit([]), null);
+  });
+
+  it("returns the action and outcome of the most recent visit verbatim, regardless of input order", () => {
+    assert.deepEqual(
+      latestRecordedVisit([
+        recorded("2026-10-22T09:00:00Z", "Vahetatud rihm.", "Ootel – varuosa"),
+        recorded("2026-10-19T09:00:00Z", "Kontrollitud moodulit.", "Lahendatud"),
+      ]),
+      { visitedAt: new Date("2026-10-22T09:00:00Z"), actions: "Vahetatud rihm.", outcome: "Ootel – varuosa" },
+    );
+  });
+
+  it("reports a missing or blank outcome as null and never takes an older visit's outcome", () => {
+    const visits = [
+      recorded("2026-10-19T09:00:00Z", "Vanem tegevus.", "Ootel – varuosa"),
+      recorded("2026-10-22T09:00:00Z", "Uuem tegevus.", "  "),
+    ];
+    assert.equal(latestRecordedVisit(visits)?.outcome, null);
+    assert.equal(latestRecordedVisit(visits)?.actions, "Uuem tegevus.");
+    assert.equal(latestRecordedVisit([recorded("2026-10-22T09:00:00Z", "Tegevus.", null)])?.outcome, null);
+  });
+
+  it("picks the same visit as latestTechnicianComment, including on equal visit times", () => {
+    const tied = [
+      recorded("2026-10-22T09:00:00Z", "Esimene.", "Ootel – varuosa", "Esimene kommentaar"),
+      recorded("2026-10-22T09:00:00Z", "Teine.", "Lahendatud", "Teine kommentaar"),
+    ];
+    assert.equal(mostRecentVisit(tied)?.actions, "Esimene.");
+    assert.equal(latestRecordedVisit(tied)?.outcome, "Ootel – varuosa");
+    const comment = latestTechnicianComment(tied);
+    assert.equal(comment.kind === "comment" && comment.text, "Esimene kommentaar");
   });
 });
 

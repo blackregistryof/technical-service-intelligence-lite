@@ -9,6 +9,7 @@
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 import {
   ANALYSIS_PERIOD,
+  latestRecordedVisit,
   latestTechnicianComment,
   normalizeQuery,
   summarizeAtm,
@@ -198,7 +199,10 @@ export function createPostgresRepository(db: PostgresRepositoryClient): ServiceR
             originalDescription: true,
             status: true,
             atm: { select: atmSelect },
-            visits: { select: { visitedAt: true, originalComment: true }, orderBy: visitOrder },
+            visits: {
+              select: { visitedAt: true, originalComment: true, actions: true, outcome: true },
+              orderBy: visitOrder,
+            },
           },
         });
         const descriptions = await loadCodeDescriptions(db, { FAULT: rows.map((r) => r.faultCode) });
@@ -214,6 +218,7 @@ export function createPostgresRepository(db: PostgresRepositoryClient): ServiceR
             status: row.status,
             visitCount: row.visits.length,
             latestComment: latestTechnicianComment(row.visits),
+            latestVisit: latestRecordedVisit(row.visits),
           }),
         );
       });

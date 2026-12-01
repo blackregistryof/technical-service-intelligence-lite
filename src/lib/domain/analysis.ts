@@ -3,6 +3,7 @@
 import type {
   AnalysisPeriod,
   AtmFactSummary,
+  LatestRecordedVisit,
   LatestTechnicianComment,
   TechnicianVisit,
   WorkOrder,
@@ -110,21 +111,45 @@ export function byRegisteredAtDesc(a: { registeredAt: Date }, b: { registeredAt:
 }
 
 /**
+ * The most recent visit. On equal visit times the first one in the input is
+ * kept, so every "latest" field (comment, action, outcome) comes from the same visit.
+ */
+export function mostRecentVisit<T extends { visitedAt: Date }>(visits: readonly T[]): T | null {
+  return visits.reduce<T | null>(
+    (current, visit) => (current === null || visit.visitedAt > current.visitedAt ? visit : current),
+    null,
+  );
+}
+
+/**
  * Comment of the most recent visit. If that visit has no comment, it is
  * reported as missing; older comments are deliberately not substituted.
  */
 export function latestTechnicianComment(
   visits: readonly Pick<TechnicianVisit, "visitedAt" | "originalComment">[],
 ): LatestTechnicianComment {
-  const latest = visits.reduce<Pick<TechnicianVisit, "visitedAt" | "originalComment"> | null>(
-    (current, visit) => (current === null || visit.visitedAt > current.visitedAt ? visit : current),
-    null,
-  );
+  const latest = mostRecentVisit(visits);
   if (latest === null) return { kind: "no-visits" };
   const text = latest.originalComment?.trim();
   return text
     ? { kind: "comment", text: latest.originalComment!, visitedAt: latest.visitedAt }
     : { kind: "missing", visitedAt: latest.visitedAt };
+}
+
+/**
+ * Recorded action and outcome of the most recent visit, verbatim (null when
+ * there are no visits). A blank outcome is reported as null, never filled in.
+ */
+export function latestRecordedVisit(
+  visits: readonly Pick<TechnicianVisit, "visitedAt" | "actions" | "outcome">[],
+): LatestRecordedVisit | null {
+  const latest = mostRecentVisit(visits);
+  if (latest === null) return null;
+  return {
+    visitedAt: latest.visitedAt,
+    actions: latest.actions,
+    outcome: latest.outcome?.trim() ? latest.outcome : null,
+  };
 }
 
 const toRef = (w: WorkOrderRef): WorkOrderRef => ({
