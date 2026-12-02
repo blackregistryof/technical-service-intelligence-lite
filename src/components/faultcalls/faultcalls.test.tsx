@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FaultCallList } from "@/components/faultcalls/FaultCallList";
-import { LatestCommentPreview } from "@/components/faultcalls/LatestCommentPreview";
+import { LatestActionPreview } from "@/components/faultcalls/LatestActionPreview";
 import { StatusFilter } from "@/components/faultcalls/StatusFilter";
 import { createSyntheticRepository } from "@/lib/data/synthetic-repository";
 import { countByStatus, filterByStatus, parseStatusFilter } from "@/lib/domain/filters";
@@ -21,32 +21,47 @@ async function listFor(query: string, staatus?: string) {
   };
 }
 
-describe("LatestCommentPreview", () => {
-  it("shows the existing comment of a HOLD call with its visit time", async () => {
-    const call = (await repository.listActiveFaultCalls("WO-27480"))[0];
-    const content = text(render(<LatestCommentPreview {...call} />));
-    assert.ok(content.startsWith("Logides on väljastusviga kassetist 1."));
-    assert.ok(content.includes("21.10.2026 16:15"));
+describe("LatestActionPreview", () => {
+  const preview = async (id: string) => {
+    const call = (await repository.listActiveFaultCalls(id))[0];
+    return text(render(<LatestActionPreview latestVisit={call.latestVisit} />));
+  };
+
+  it("shows the latest action, its time and the visit result verbatim (S2 and S1)", async () => {
+    const s2 = await preview("WO-27480");
+    assert.ok(s2.startsWith("Viimane tegevus: Kontrollitud väljastusmoodulit ja kassette"), s2);
+    assert.ok(s2.includes("21.10.2026 16:15"), s2);
+    assert.ok(s2.endsWith("Viimase külastuse tulemus: Ootel – varuosa"), s2);
+    assert.ok(!s2.includes("Logides on väljastusviga"), "the comment is not used in the list");
+
+    // S1 shows its second (latest) visit.
+    const s1 = await preview("WO-27455");
+    assert.ok(s1.startsWith("Viimane tegevus: Kontrollitud lugeja ühendusi, uuendatud lugeja püsivara."), s1);
+    assert.ok(s1.endsWith("Viimase külastuse tulemus: Ootel – varuosa"), s1);
   });
 
-  it("labels the missing comment of HOLD call WO-27520", async () => {
-    const call = (await repository.listActiveFaultCalls("WO-27520"))[0];
-    const content = text(render(<LatestCommentPreview {...call} />));
-    assert.equal(content, "Viimase külastuse kommentaar puudub 22.10.2026 18:30");
+  it("uses the same neutral wording for every status and never calls the result a hold reason", async () => {
+    for (const id of ["WO-27480", "WO-27455", "WO-27520", "WO-27495", "WO-27410"]) {
+      const content = await preview(id);
+      assert.ok(content.includes("Viimase külastuse tulemus: "), id);
+      assert.ok(!/Ootelepaneku|Põhjus:/.test(content), id);
+    }
+    assert.ok((await preview("WO-27410")).endsWith("Viimase külastuse tulemus: Vajab korduskülastust"));
   });
 
-  it("labels a HOLD call without recorded visits", () => {
+  it("adds no text when the latest visit has no recorded result", () => {
     const content = text(
-      render(<LatestCommentPreview status="HOLD" latestComment={{ kind: "no-visits" }} visitCount={0} />),
+      render(
+        <LatestActionPreview
+          latestVisit={{ visitedAt: new Date("2026-10-22T10:00:00Z"), actions: "Kontrollitud.", outcome: null }}
+        />,
+      ),
     );
-    assert.equal(content, "Tehnikukülastusi pole registreeritud");
+    assert.equal(content, "Viimane tegevus: Kontrollitud. 22.10.2026 13:00");
   });
 
-  it("shows only the factual visit count for OPEN calls, not their comments", async () => {
-    const wo27410 = (await repository.listActiveFaultCalls("WO-27410"))[0];
-    assert.equal(text(render(<LatestCommentPreview {...wo27410} />)), "1 tehnikukülastus");
-    const wo27602 = (await repository.listActiveFaultCalls("WO-27602"))[0];
-    assert.equal(text(render(<LatestCommentPreview {...wo27602} />)), "Tehnikukülastusi pole registreeritud");
+  it("states when there are no visits", async () => {
+    assert.equal(await preview("WO-27602"), "Tehnikukülastusi pole registreeritud");
   });
 });
 
@@ -66,7 +81,7 @@ describe("FaultCallList", () => {
     ]);
   });
 
-  it("shows ID, status text, time, ATM, model, code, description and links", async () => {
+  it("shows ID, status, time, ATM, code, short description, latest visit result and links", async () => {
     const { items } = await listFor("WO-27455");
     const html = render(<FaultCallList items={items} />);
     const content = text(html);
@@ -75,14 +90,18 @@ describe("FaultCallList", () => {
       "Staatus: Ootel",
       "19.10.2026 17:30",
       "ATM-0102",
-      "Kassaline K5",
       "F-CARD-02",
       "Kaardilugeja tõrge",
       "Kaardilugeja jätab kaardi automaati kinni.",
-      "Püsivara uuendus ei aidanud.",
+      "Viimase külastuse tulemus: Ootel – varuosa",
     ]) {
       assert.ok(content.includes(expected), expected);
     }
+    // Kept compact: no model, no comment text and no full history in the list.
+    for (const excluded of ["Kassaline K5", "Püsivara uuendus ei aidanud.", "WO-25811"]) {
+      assert.ok(!content.includes(excluded), excluded);
+    }
+    assert.match(html, /line-clamp-1/);
     assert.match(html, /href="\/rikketeated\/syn-wo-wo-27455"/);
     assert.match(html, /href="\/seadmed\/ATM-0102"/);
   });
@@ -151,5 +170,14 @@ describe("StatusFilter", () => {
     assert.match(html, /href="\/rikketeated\?q=ATM-0101&amp;staatus=OPEN"/);
     assert.match(html, /aria-current="page"[^>]*>(?:(?!<\/a>).)*Ootel/);
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
+  });
+
+  it("keeps a non-default history window in its links and leaves out the 30-day default", async () => {
+    const { counts } = await listFor("");
+    const withWindow = render(<StatusFilter counts={counts} selected={null} query="" window={90} />);
+    assert.match(withWindow, /href="\/rikketeated\?staatus=OPEN&amp;aken=90"/);
+    const withDefault = render(<StatusFilter counts={counts} selected={null} query="" window={30} />);
+    assert.match(withDefault, /href="\/rikketeated\?staatus=OPEN"/);
+    assert.doesNotMatch(withDefault, /aken=/);
   });
 });

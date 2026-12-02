@@ -50,7 +50,7 @@ export function VisitItem({
         </dd>
         <dt className="text-slate-600">Tulemus</dt>
         <dd className="text-slate-900">
-          {visit.outcome ?? <MissingValue>Märkimata</MissingValue>}
+          {visit.outcome ?? <MissingValue>Külastuse tulemust ei ole registreeritud</MissingValue>}
         </dd>
         <dt className="text-slate-600">Lahenduskood</dt>
         <dd>

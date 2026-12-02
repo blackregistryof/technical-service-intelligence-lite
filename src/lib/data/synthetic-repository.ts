@@ -10,6 +10,7 @@ import {
 import {
   byRegisteredAtDesc,
   isActiveFaultCall,
+  latestRecordedVisit,
   latestTechnicianComment,
   matchesQuery,
   normalizeQuery,
@@ -84,6 +85,7 @@ export function createSyntheticRepository(
             status: w.status,
             visitCount: visits.length,
             latestComment: latestTechnicianComment(visits),
+            latestVisit: latestRecordedVisit(visits),
           };
         })
         .filter((item) => matchesQuery([item.externalId, item.atm.atmNumber], q))

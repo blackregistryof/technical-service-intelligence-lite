@@ -52,6 +52,21 @@ export type FaultCallListItem = {
   visitCount: number;
   /** Comment state of the most recent visit, without substituting older comments. */
   latestComment: LatestTechnicianComment;
+  /** Recorded action and outcome of the same most recent visit; null when there are no visits. */
+  latestVisit: LatestRecordedVisit | null;
+};
+
+/**
+ * The most recent technician visit's recorded fields, verbatim. `outcome` is
+ * the result recorded for that visit (e.g. "Ootel – varuosa"). It is not a
+ * work-order field and does not state why a call is currently on hold; the
+ * work order's status may have changed after the visit.
+ */
+export type LatestRecordedVisit = {
+  visitedAt: Date;
+  actions: string;
+  /** Null when not recorded in the source. */
+  outcome: string | null;
 };
 
 export type AtmListItem = AtmSummary & {

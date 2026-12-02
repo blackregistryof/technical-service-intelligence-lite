@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { StatusBadge } from "@/components/Badges";
-import { LatestCommentPreview } from "@/components/faultcalls/LatestCommentPreview";
+import { LatestActionPreview } from "@/components/faultcalls/LatestActionPreview";
 import { CodeChip } from "@/components/ui/CodeChip";
 import { focusRing } from "@/components/ui/styles";
 import type { FaultCallListItem } from "@/lib/domain/types";
@@ -9,10 +9,12 @@ import { faultCallDetailHref, type FaultCallListParams } from "@/lib/links";
 
 
 /**
- * Compact active fault-call list for the master-detail workspace. Each row
- * opens the call's detail; the whole row is clickable through the ID link
- * (stretched), while the ATM link stays separately reachable. The selected
- * call is marked with aria-current, a bar, a background and a "Valitud" label.
+ * Compact active fault-call list for the master-detail workspace: ATM, fault
+ * code and short description, status and registration time, and the latest
+ * recorded technician action and visit result. Each row opens the call's detail; the whole
+ * row is clickable through the ID link (stretched), while the ATM link stays
+ * separately reachable. The selected call is marked with aria-current, a bar,
+ * a background and a "Valitud" label.
  */
 export function FaultCallList({
   items,
@@ -60,17 +62,14 @@ export function FaultCallList({
                 </time>
               </div>
 
-              <p className="min-w-0 text-slate-700">
+              <p className="flex min-w-0 items-baseline gap-1.5">
+                <span className="sr-only">Automaat: </span>
                 <Link
                   href={`/seadmed/${call.atm.atmNumber}`}
-                  className={`relative z-10 rounded-sm font-medium text-blue-800 underline-offset-2 hover:underline ${focusRing}`}
+                  className={`relative z-10 shrink-0 rounded-sm font-medium text-blue-800 underline-offset-2 hover:underline ${focusRing}`}
                 >
                   {call.atm.atmNumber}
-                </Link>{" "}
-                {call.atm.model}
-              </p>
-
-              <p className="flex min-w-0 items-baseline gap-1.5">
+                </Link>
                 <span className="sr-only">Rikkekood: </span>
                 <CodeChip code={call.faultCode} showDescription={false} />
                 {call.faultCode?.description ? (
@@ -78,18 +77,13 @@ export function FaultCallList({
                 ) : null}
               </p>
 
-              <p className="line-clamp-2 break-words text-slate-900">
+              <p className="line-clamp-1 break-words text-slate-900">
                 <span className="sr-only">Kirjeldus: </span>
                 {call.originalDescription}
               </p>
 
-              <div className={call.status === "HOLD" ? "rounded-md bg-amber-50 px-2 py-1.5" : ""}>
-                <span className="sr-only">Viimane tehniku kommentaar: </span>
-                <LatestCommentPreview
-                  status={call.status}
-                  latestComment={call.latestComment}
-                  visitCount={call.visitCount}
-                />
+              <div className={call.status === "HOLD" ? "rounded-md bg-amber-50 px-2 py-1" : ""}>
+                <LatestActionPreview latestVisit={call.latestVisit} />
               </div>
             </article>
           </li>

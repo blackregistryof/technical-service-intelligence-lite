@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { StatusIcon } from "@/components/ui/icons";
 import type { ActiveStatus, StatusCounts } from "@/lib/domain/filters";
+import type { HistoryWindowDays } from "@/lib/domain/history";
 import { ALL_FILTER_LABEL, STATUS_LABELS } from "@/lib/format";
 import { withListParams } from "@/lib/links";
 
@@ -18,11 +19,14 @@ export function StatusFilter({
   counts,
   selected,
   query,
+  window = null,
   basePath = "/rikketeated",
 }: {
   counts: StatusCounts;
   selected: ActiveStatus | null;
   query: string;
+  /** Earlier-history window to keep in the links. */
+  window?: HistoryWindowDays | null;
   /** Path the filter links point to; a detail path keeps the selected call. */
   basePath?: string;
 }) {
@@ -35,7 +39,7 @@ export function StatusFilter({
           return (
             <li key={label}>
               <Link
-                href={withListParams(basePath, { query, status })}
+                href={withListParams(basePath, { query, status, window })}
                 aria-current={isSelected ? "page" : undefined}
                 className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
                   isSelected
