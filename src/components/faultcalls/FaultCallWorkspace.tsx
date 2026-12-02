@@ -1,12 +1,16 @@
 import Link from "next/link";
-import { FaultCallContextPanel } from "@/components/faultcalls/FaultCallContextPanel";
+import { EarlierHistorySection } from "@/components/faultcalls/EarlierHistorySection";
 import { FaultCallDetail } from "@/components/faultcalls/FaultCallDetail";
 import { FaultCallList } from "@/components/faultcalls/FaultCallList";
 import { StatusFilter } from "@/components/faultcalls/StatusFilter";
 import { SearchForm } from "@/components/SearchForm";
 import { EmptyState } from "@/components/ui/EmptyState";
-import type { FaultCallContext } from "@/lib/domain/context";
 import type { ActiveStatus, StatusCounts } from "@/lib/domain/filters";
+import {
+  DEFAULT_HISTORY_WINDOW_DAYS,
+  type EarlierSameCodeHistory,
+  type HistoryWindowDays,
+} from "@/lib/domain/history";
 import { selectionState } from "@/lib/domain/selection";
 import type { FaultCallListItem, WorkOrder } from "@/lib/domain/types";
 import { describeFaultCallResult } from "@/lib/format";
@@ -17,18 +21,19 @@ const linkClass = textLink;
 
 /**
  * Rikketeated master-detail workspace (server component).
- * - ≥1280 px: list | detail | ATM context
- * - 1024–1279 px: list | detail, with the context below the detail
+ * - ≥1024 px: list | selected call
  * - <1024 px: list and detail are separate URLs (/rikketeated, /rikketeated/[id])
- * The page scrolls as a whole; there are no nested scroll areas.
+ * The page scrolls as a whole; there are no nested scroll areas. Search,
+ * status filter and history window are kept in the URL.
  */
 export function FaultCallWorkspace({
   items,
   counts,
   query,
   status,
+  window = DEFAULT_HISTORY_WINDOW_DAYS,
   selected = null,
-  context = null,
+  earlierHistory = null,
 }: {
   /** Active fault calls after search and status filter, newest first. */
   items: FaultCallListItem[];
@@ -36,10 +41,13 @@ export function FaultCallWorkspace({
   counts: StatusCounts;
   query: string;
   status: ActiveStatus | null;
+  /** Earlier-history window (7/14/30/90 days). */
+  window?: HistoryWindowDays;
   selected?: WorkOrder | null;
-  context?: FaultCallContext | null;
+  /** Earlier same-code fault calls of the selected call (findEarlierSameCodeFaultCalls). */
+  earlierHistory?: EarlierSameCodeHistory<WorkOrder> | null;
 }) {
-  const listParams = { query, status };
+  const listParams = { query, status, window };
   const basePath = selected ? `/rikketeated/${encodeURIComponent(selected.id)}` : "/rikketeated";
   const selection = selectionState(selected, items);
   const hasSelection = selected !== null;
@@ -81,10 +89,13 @@ export function FaultCallWorkspace({
             label="Otsi töökäsu või automaadi numbri järgi"
             placeholder="WO-27480 või ATM-0101"
             defaultValue={query}
-            hiddenFields={status ? { staatus: status } : {}}
-            clearHref={withListParams(basePath, { status })}
+            hiddenFields={{
+              ...(status ? { staatus: status } : {}),
+              ...(window !== DEFAULT_HISTORY_WINDOW_DAYS ? { aken: String(window) } : {}),
+            }}
+            clearHref={withListParams(basePath, { status, window })}
           />
-          <StatusFilter counts={counts} selected={status} query={query} basePath={basePath} />
+          <StatusFilter counts={counts} selected={status} query={query} window={window} basePath={basePath} />
           <p className="text-sm text-slate-700" aria-live="polite">
             {describeFaultCallResult(items.length, status, query)}
           </p>
@@ -92,7 +103,7 @@ export function FaultCallWorkspace({
           {selected && selection === "filteredOut" ? (
             <p role="note" className="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700">
               Valitud rikketeade {selected.externalId} ei vasta praegusele otsingule või filtrile.{" "}
-              <Link href={faultCallDetailHref(selected.id)} className={linkClass}>
+              <Link href={faultCallDetailHref(selected.id, { window })} className={linkClass}>
                 Näita kõiki aktiivseid
               </Link>
             </p>
@@ -112,7 +123,7 @@ export function FaultCallWorkspace({
               }
             >
               {query || status ? (
-                <Link href={withListParams(basePath)} className={linkClass}>
+                <Link href={withListParams(basePath, { window })} className={linkClass}>
                   Tühjenda otsing ja filter
                 </Link>
               ) : null}
@@ -122,35 +133,34 @@ export function FaultCallWorkspace({
           )}
         </section>
 
-        <div
-          className={`min-w-0 space-y-4 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(16rem,19rem)] xl:items-start xl:gap-4 xl:space-y-0 ${
-            hasSelection ? "" : "hidden lg:block"
-          }`}
-        >
+        <div className={`min-w-0 ${hasSelection ? "" : "hidden lg:block"}`}>
           {selected ? (
-            <>
-              <FaultCallDetail workOrder={selected} isActive={selection !== "notActive"} />
-              {context ? (
-                <FaultCallContextPanel
-                  context={context}
-                  currentWorkOrderId={selected.id}
-                  listParams={listParams}
-                />
-              ) : null}
-            </>
+            <FaultCallDetail
+              workOrder={selected}
+              isActive={selection !== "notActive"}
+              history={
+                earlierHistory ? (
+                  <EarlierHistorySection
+                    history={earlierHistory}
+                    faultCode={selected.faultCode}
+                    atmNumber={selected.atm.atmNumber}
+                    hrefForWindow={(days) => faultCallDetailHref(selected.id, { ...listParams, window: days })}
+                    hrefForCall={(id) => faultCallDetailHref(id, listParams)}
+                  />
+                ) : null
+              }
+            />
           ) : (
-            <div className="xl:col-span-2">
-              <EmptyState title="Vali rikketeade nimekirjast">
-                <p>
-                  Valitud rikketeate algne kirjeldus, tehnikukülastused ja automaadi kontekst
-                  kuvatakse siin.
-                </p>
-                <p className="mt-1">
-                  Nimekiri on järjestatud registreerimisaja järgi, uusimad eespool; järjekord ei
-                  tähista prioriteeti.
-                </p>
-              </EmptyState>
-            </div>
+            <EmptyState title="Vali rikketeade nimekirjast">
+              <p>
+                Valitud rikketeate algne kirjeldus, tehnikukülastused ja varasemad sama koodiga
+                rikketeated kuvatakse siin.
+              </p>
+              <p className="mt-1">
+                Nimekiri on järjestatud registreerimisaja järgi, uusimad eespool; järjekord ei
+                tähista prioriteeti.
+              </p>
+            </EmptyState>
           )}
         </div>
       </div>

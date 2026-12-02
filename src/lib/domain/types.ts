@@ -58,8 +58,9 @@ export type FaultCallListItem = {
 
 /**
  * The most recent technician visit's recorded fields, verbatim. `outcome` is
- * the explicit result recorded by the technician (e.g. "Ootel – varuosa");
- * it is the only source for a hold reason, which is never inferred from comments.
+ * the result recorded for that visit (e.g. "Ootel – varuosa"). It is not a
+ * work-order field and does not state why a call is currently on hold; the
+ * work order's status may have changed after the visit.
  */
 export type LatestRecordedVisit = {
   visitedAt: Date;

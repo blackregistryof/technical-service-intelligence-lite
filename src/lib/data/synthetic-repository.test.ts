@@ -95,7 +95,7 @@ describe("listActiveFaultCalls", () => {
     assert.match(wo27455.latestComment.kind === "comment" ? wo27455.latestComment.text : "", /^Püsivara uuendus ei aidanud/);
   });
 
-  it("includes the recorded outcome of the most recent visit as the explicit hold reason", async () => {
+  it("includes the recorded outcome of the most recent visit, verbatim", async () => {
     const calls = await repository.listActiveFaultCalls();
     assert.deepEqual(
       calls.map((c) => [c.externalId, c.status, c.latestVisit?.outcome ?? null]),
@@ -111,8 +111,8 @@ describe("listActiveFaultCalls", () => {
         ["WO-27410", "OPEN", "Vajab korduskülastust"],
       ],
     );
-    // WO-27520 has a hold reason although its latest visit has no comment: the
-    // reason comes from the recorded outcome, never from comment text.
+    // WO-27520's latest visit has a recorded outcome but no comment: the two
+    // fields are independent, and the outcome is never derived from comment text.
     const wo27520 = calls.find((c) => c.externalId === "WO-27520")!;
     assert.equal(wo27520.latestComment.kind, "missing");
     assert.equal(wo27520.latestVisit?.actions, "Vahetatud võrgukaabel, kontrollitud ruuterit.");

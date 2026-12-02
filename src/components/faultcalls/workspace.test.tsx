@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { buildSyntheticDataset } from "../../../prisma/synthetic/dataset";
+import { EarlierHistorySection } from "@/components/faultcalls/EarlierHistorySection";
 import { FaultCallWorkspace } from "@/components/faultcalls/FaultCallWorkspace";
 import { createSyntheticRepository } from "@/lib/data/synthetic-repository";
-import { buildFaultCallContext } from "@/lib/domain/context";
 import { countByStatus, filterByStatus, parseStatusFilter } from "@/lib/domain/filters";
+import { earlierHistoryWindow, findEarlierSameCodeFaultCalls, parseHistoryWindow } from "@/lib/domain/history";
 
 const repository = createSyntheticRepository();
 const dataset = buildSyntheticDataset();
@@ -13,8 +14,19 @@ const decode = (s: string) => s.replaceAll("&amp;", "&").replaceAll("&quot;", '"
 const text = (html: string) => decode(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
 
 /** Renders the workspace exactly like the Rikketeated pages do. */
-async function renderWorkspace({ id, q = "", staatus }: { id?: string; q?: string; staatus?: string }) {
+async function renderWorkspace({
+  id,
+  q = "",
+  staatus,
+  aken,
+}: {
+  id?: string;
+  q?: string;
+  staatus?: string;
+  aken?: string;
+}) {
   const status = parseStatusFilter(staatus);
+  const window = parseHistoryWindow(aken);
   const searchResult = await repository.listActiveFaultCalls(q);
   const selected = id ? await repository.getWorkOrder(id) : null;
   const history = selected ? await repository.getAtmHistory(selected.atm.atmNumber) : null;
@@ -24,8 +36,9 @@ async function renderWorkspace({ id, q = "", staatus }: { id?: string; q?: strin
       counts={countByStatus(searchResult)}
       query={q}
       status={status}
+      window={window}
       selected={selected}
-      context={selected && history ? buildFaultCallContext(history, selected.id) : null}
+      earlierHistory={selected ? findEarlierSameCodeFaultCalls(selected, history?.workOrders ?? [], window) : null}
     />,
   );
   return { html, content: text(html) };
@@ -35,6 +48,11 @@ const listHtml = (html: string) => {
   const start = html.indexOf('<ul class="divide-y');
   return start === -1 ? "" : html.slice(start, html.indexOf("</ul>", start) + 5);
 };
+const sectionHtml = (html: string, id: string) => {
+  const start = html.indexOf(`aria-labelledby="${id}"`);
+  return start === -1 ? "" : html.slice(start, html.indexOf("</section>", start));
+};
+const hrefs = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => decode(m[1]));
 
 describe("workspace without a selection", () => {
   it("shows the list and an informative empty selection state, selecting nothing", async () => {
@@ -49,8 +67,8 @@ describe("workspace without a selection", () => {
 
   it("links every row to its detail URL with the current search and filter", async () => {
     const { html } = await renderWorkspace({ q: "ATM-0101", staatus: "HOLD" });
-    const hrefs = [...listHtml(html).matchAll(/href="(\/rikketeated\/[^"]+)"/g)].map((m) => decode(m[1]));
-    assert.deepEqual(hrefs, ["/rikketeated/syn-wo-wo-27480?q=ATM-0101&staatus=HOLD"]);
+    const rows = hrefs(listHtml(html)).filter((href) => href.startsWith("/rikketeated/"));
+    assert.deepEqual(rows, ["/rikketeated/syn-wo-wo-27480?q=ATM-0101&staatus=HOLD"]);
   });
 });
 
@@ -74,62 +92,168 @@ describe("workspace with a selected active call", () => {
     assert.ok(content.includes("Rikketeade WO-27480"));
   });
 
-  it("shows the HOLD comment callout with the verbatim comment", async () => {
+  it("uses two columns: no separate ATM-context panel", async () => {
+    const { html } = await renderWorkspace({ id: "syn-wo-wo-27480" });
+    assert.ok(!html.includes("<aside"));
+    assert.ok(!html.includes("Automaadi kontekst"));
+    assert.match(html, /lg:grid-cols-\[minmax\(18rem,21rem\)_minmax\(0,1fr\)\]/);
+  });
+});
+
+describe("detail order and recorded actions", () => {
+  it("shows the current fault, then recorded actions, then the earlier history", async () => {
     const { content } = await renderWorkspace({ id: "syn-wo-wo-27480" });
-    assert.ok(content.includes("Ootel – viimane tehniku kommentaar"));
+    const positions = ["Praegune rike", "Tehnikukülastused (1)", "Varasemad sama rikkekoodiga rikketeated"].map((s) =>
+      content.indexOf(s),
+    );
+    assert.ok(positions.every((p) => p > 0), JSON.stringify(positions));
+    assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+    const current = content.slice(positions[0], positions[1]);
+    for (const expected of ["Automaat ATM-0101 Kassaline K5", "Staatus", "F-DISP-01", "Algne kirjeldus"]) {
+      assert.ok(current.includes(expected), expected);
+    }
+  });
+
+  it("shows the latest visit result next to the status, and the latest comment verbatim", async () => {
+    const { html, content } = await renderWorkspace({ id: "syn-wo-wo-27480" });
+    const current = text(sectionHtml(html, "praegune-pealkiri"));
+    assert.ok(current.includes("Staatus Staatus: Ootel Viimase külastuse tulemus Ootel – varuosa"), current);
     assert.ok(
       content.includes("Logides on väljastusviga kassetist 1. Vajalik kasseti vahetus, ootame varuosa tarnet."),
     );
   });
 
-  it("distinguishes the missing comment of WO-27520", async () => {
-    const { content } = await renderWorkspace({ id: "syn-wo-wo-27520" });
-    assert.ok(content.includes("Viimase tehnikukülastuse kommentaar puudub lähteandmetes."));
+  it("shows the latest visit result of WO-27520 and labels its missing comment", async () => {
+    const { html, content } = await renderWorkspace({ id: "syn-wo-wo-27520" });
+    assert.ok(text(sectionHtml(html, "praegune-pealkiri")).includes("Viimase külastuse tulemus Ootel – kolmas osapool"));
+    assert.ok(text(sectionHtml(html, "kylastused-pealkiri")).includes("Kommentaar puudub"));
     assert.ok(content.includes("Viimase külastuse kommentaar – puudub"));
   });
 
-  it("does not show the HOLD callout for open or closed calls", async () => {
-    for (const id of ["syn-wo-wo-27602", "syn-wo-wo-27015"]) {
+  it("uses the same wording for every status, omits it without visits, and never claims a hold reason", async () => {
+    const expected = {
+      "syn-wo-wo-27015": "Viimase külastuse tulemus Lahendatud",
+      "syn-wo-wo-27410": "Viimase külastuse tulemus Vajab korduskülastust",
+    } as const;
+    for (const [id, result] of Object.entries(expected)) {
+      const { html } = await renderWorkspace({ id });
+      assert.ok(text(sectionHtml(html, "praegune-pealkiri")).includes(result), id);
+    }
+    const noVisits = text(sectionHtml((await renderWorkspace({ id: "syn-wo-wo-27602" })).html, "praegune-pealkiri"));
+    assert.ok(!noVisits.includes("Viimase külastuse tulemus"), "no row without visits");
+    for (const id of ["syn-wo-wo-27480", "syn-wo-wo-27455", "syn-wo-wo-27520", "syn-wo-wo-27495"]) {
       const { content } = await renderWorkspace({ id });
-      assert.ok(!content.includes("Ootel – viimane tehniku kommentaar"), id);
+      assert.ok(!/Ootelepaneku|Põhjus:/.test(content), id);
+    }
+  });
+
+  it("shows the latest visit and keeps earlier visits in a collapsed toggle", async () => {
+    const { html } = await renderWorkspace({ id: "syn-wo-wo-27015" });
+    const visits = sectionHtml(html, "kylastused-pealkiri");
+    const toggleAt = visits.indexOf("<details");
+    assert.ok(toggleAt > 0);
+    assert.doesNotMatch(visits, /<details[^>]*\sopen/);
+    assert.ok(text(visits).includes("Varasemad külastused (2)"));
+    // The latest visit (3/3) comes before the toggle; visits 1 and 2 are inside it.
+    assert.ok(visits.indexOf("Tehnikukülastus 3/3") < toggleAt);
+    assert.ok(visits.indexOf("Tehnikukülastus 1/3") > toggleAt);
+    assert.ok(visits.indexOf("Tehnikukülastus 2/3") > toggleAt);
+  });
+
+  it("has no toggle when there is only one visit or none", async () => {
+    for (const id of ["syn-wo-wo-27480", "syn-wo-wo-27602"]) {
+      const { html } = await renderWorkspace({ id });
+      assert.ok(!sectionHtml(html, "kylastused-pealkiri").includes("<details"), id);
     }
   });
 });
 
-describe("ATM context", () => {
-  it("shows the accurate context for WO-27480 with working links", async () => {
-    const { html, content } = await renderWorkspace({ id: "syn-wo-wo-27480", staatus: "HOLD" });
-    const aside = html.slice(html.indexOf("<aside"), html.indexOf("</aside>"));
-    const asideText = text(aside);
-    assert.ok(asideText.includes("ATM-0101 Kassaline K5"));
-    assert.ok(asideText.includes("Võrdluskuupäev 25.10.2026 · sünteetilised demoandmed"));
-    assert.ok(asideText.includes("Rikketeated 26.09.2026–25.10.2026 (30 päeva) 3 rikketeadet"));
-    const hrefs = [...aside.matchAll(/href="([^"]+)"/g)].map((m) => decode(m[1]));
-    // Counted calls (keep the filter), other active call, recent work, full history.
+describe("earlier same-code history in the workspace", () => {
+  it("S2 WO-27480, default 30 days: WO-27015 with its latest recorded action", async () => {
+    const { html } = await renderWorkspace({ id: "syn-wo-wo-27480", staatus: "HOLD" });
+    const section = sectionHtml(html, "varasem-pealkiri");
+    const content = text(section);
     for (const expected of [
-      "/rikketeated/syn-wo-wo-27602?staatus=HOLD",
-      "/rikketeated/syn-wo-wo-27480?staatus=HOLD",
-      "/rikketeated/syn-wo-wo-27015?staatus=HOLD",
-      "/rikketeated/syn-wo-wo-26102?staatus=HOLD",
-      "/seadmed/ATM-0101#syn-wo-wo-25390",
-      "/seadmed/ATM-0101",
+      "Rikkekood F-DISP-01 Sularaha väljastusmooduli tõrge",
+      "Võrdlusaeg 21.10.2026 11:50 (valitud rikketeate registreerimisaeg, Eesti aeg)",
+      "30 päeva: 21.09.2026 11:50 kuni võrdlusajani",
+      "Sama rikkekood tähendab, et registreeriti sama kood. See ei tõenda ühist tehnilist põhjust.",
+      "Leitud 1 rikketeade",
+      "WO-27015",
+      "Vahetatud kasseti 3 andur, tehtud täielik test.",
+      "(3 tehnikukülastust)",
+      "R-PART",
     ]) {
-      assert.ok(hrefs.includes(expected), expected);
+      assert.ok(content.includes(expected), expected);
     }
-    assert.ok(asideText.includes("Teised aktiivsed rikketeated sellel automaadil WO-27602"));
-    assert.ok(asideText.includes("Automaadi ATM-0101 kogu ajalugu (6 töökäsku)"));
-    assert.ok(content.includes("ATM-0101 teenindusajalugu"));
-    // Every linked work order exists in the dataset.
-    for (const href of hrefs) {
-      const id = href.match(/syn-wo-[^?#]+/)?.[0];
-      if (id) assert.ok(dataset.workOrders.some((w) => w.id === id), id);
+    for (const outside of ["WO-26102", "WO-24811", "WO-27480 "]) assert.ok(!content.includes(outside), outside);
+    // The match opens in the workspace with the list state; the selected window is marked.
+    assert.ok(hrefs(section).includes("/rikketeated/syn-wo-wo-27015?staatus=HOLD"));
+    assert.match(section, /aria-current="page"[^>]*>30 päeva</);
+  });
+
+  it("S2 at 7 days: no match, stated without any reliability claim", async () => {
+    const { html } = await renderWorkspace({ id: "syn-wo-wo-27480", aken: "7" });
+    const content = text(sectionHtml(html, "varasem-pealkiri"));
+    assert.ok(content.includes("Valitud 7 päeva aknas ei ole automaadil ATM-0101 varasemaid rikketeateid koodiga F-DISP-01."));
+    assert.ok(content.includes("See ei tähenda, et seade oleks töökindel või et rike ei võiks korduda."));
+    assert.ok(!content.includes("WO-27015"));
+  });
+
+  it("S1 WO-27455: no earlier same-code call in any window; points to the full history", async () => {
+    for (const aken of ["7", "14", "30", "90"]) {
+      const { html } = await renderWorkspace({ id: "syn-wo-wo-27455", aken });
+      const section = sectionHtml(html, "varasem-pealkiri");
+      const content = text(section);
+      assert.ok(
+        content.includes(`Valitud ${aken} päeva aknas ei ole automaadil ATM-0102 varasemaid rikketeateid koodiga F-CARD-02.`),
+        aken,
+      );
+      assert.ok(content.includes("See ei tähenda, et seade oleks töökindel või et rike ei võiks korduda."), aken);
+      assert.ok(content.includes("Varasemad kirjed võivad olla väljaspool valitud akent."), aken);
+      assert.ok(!content.includes("WO-25811"), "the older record is outside every window");
+      assert.ok(hrefs(section).includes("/seadmed/ATM-0102"), aken);
+      assert.ok(!/töökindel seade|usaldusväärne|ei ole kunagi|rikkevaba/i.test(content), aken);
     }
   });
 
-  it("states when there are no other active calls (ATM-0107)", async () => {
-    const { content } = await renderWorkspace({ id: "syn-wo-wo-27050" });
-    assert.ok(content.includes("Teisi avatud või ootel rikketeateid ei ole."));
-    assert.ok(content.includes("1 rikketeade"));
+  it("offers 7, 14, 30 and 90 days, keeping the list state; the 30-day default is not in the URL", async () => {
+    const { html } = await renderWorkspace({ id: "syn-wo-wo-27480", q: "ATM-0101", staatus: "HOLD" });
+    const links = hrefs(sectionHtml(html, "varasem-pealkiri"));
+    for (const expected of [
+      "/rikketeated/syn-wo-wo-27480?q=ATM-0101&staatus=HOLD&aken=7",
+      "/rikketeated/syn-wo-wo-27480?q=ATM-0101&staatus=HOLD&aken=14",
+      "/rikketeated/syn-wo-wo-27480?q=ATM-0101&staatus=HOLD",
+      "/rikketeated/syn-wo-wo-27480?q=ATM-0101&staatus=HOLD&aken=90",
+    ]) {
+      assert.ok(links.includes(expected), expected);
+    }
+  });
+
+  it("keeps a chosen window across list rows, the status filter and the search form", async () => {
+    const { html } = await renderWorkspace({ id: "syn-wo-wo-27480", aken: "90" });
+    const all = hrefs(html);
+    assert.ok(all.includes("/rikketeated/syn-wo-wo-27455?aken=90"), "list row");
+    assert.ok(all.includes("/rikketeated/syn-wo-wo-27480?staatus=HOLD&aken=90"), "status filter");
+    assert.match(html, /<input type="hidden" name="aken" value="90"\/>/);
+    assert.match(sectionHtml(html, "varasem-pealkiri"), /aria-current="page"[^>]*>90 päeva</);
+  });
+
+  it("explains that a call without a fault code is not matched", () => {
+    const content = text(
+      renderToStaticMarkup(
+        <EarlierHistorySection
+          history={{ kind: "no-fault-code", window: earlierHistoryWindow(new Date("2026-10-21T08:50:00Z"), 30) }}
+          faultCode={null}
+          atmNumber="ATM-0101"
+          hrefForWindow={(days) => `/x?aken=${days}`}
+          hrefForCall={(id) => `/x/${id}`}
+        />,
+      ),
+    );
+    assert.ok(content.includes("Kood puudub"));
+    assert.ok(content.includes("Valitud rikketeatel ei ole rikkekoodi, seega sama koodiga varasemaid rikketeateid ei otsita."));
+    assert.ok(!content.includes("Leitud"));
   });
 });
 
