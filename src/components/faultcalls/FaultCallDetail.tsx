@@ -1,33 +1,34 @@
 import Link from "next/link";
 import { StatusBadge, WorkTypeBadge } from "@/components/Badges";
 import { CodeChip } from "@/components/ui/CodeChip";
-import { CompletenessChips } from "@/components/ui/CompletenessChips";
 import { MaintenanceIcon } from "@/components/ui/icons";
 import { MissingValue } from "@/components/ui/MissingValue";
 import { textLink } from "@/components/ui/styles";
 import { VisitItem } from "@/components/ui/VisitItem";
 import { latestRecordedVisit } from "@/lib/domain/analysis";
-import { describeCompleteness } from "@/lib/domain/completeness";
 import type { WorkOrder } from "@/lib/domain/types";
 import { formatDateTime, isoDateTime } from "@/lib/format";
 
 /**
  * Fault-call detail in the V0.2 order: the current fault (device, status,
  * original description), the recorded technician actions (latest visit
- * visible, earlier visits expandable) and the relevant earlier history
- * (passed in as `history`). Presentation only; all values come from the
- * repository and are shown verbatim.
+ * visible, earlier visits expandable), the relevant earlier history
+ * (`history`) and the copyable handover summary (`handover`). Presentation
+ * only; all values come from the repository and are shown verbatim.
  */
 export function FaultCallDetail({
   workOrder,
   isActive,
   history = null,
+  handover = null,
 }: {
   workOrder: WorkOrder;
   /** False for closed calls opened from device history. */
   isActive: boolean;
   /** The earlier same-code history section. */
   history?: React.ReactNode;
+  /** The handover summary section. */
+  handover?: React.ReactNode;
 }) {
   const visits = workOrder.visits; // chronological, oldest first
   const latest = visits.at(-1) ?? null;
@@ -136,12 +137,7 @@ export function FaultCallDetail({
 
       {history}
 
-      <section aria-labelledby="info-pealkiri" className="space-y-2">
-        <h2 id="info-pealkiri" className="text-sm font-semibold text-slate-700">
-          Registreeritud ja puuduv info
-        </h2>
-        <CompletenessChips items={describeCompleteness(workOrder)} />
-      </section>
+      {handover}
 
       <p className="text-sm text-slate-700">
         Lähtekirje <span className="font-mono">{workOrder.externalId}</span> · allikas{" "}

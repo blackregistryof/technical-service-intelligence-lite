@@ -1,4 +1,3 @@
-import type { CompletenessKey, CompletenessState } from "@/lib/domain/completeness";
 import type { WorkOrderStatus, WorkType } from "@/lib/domain/types";
 
 // Timestamps are stored in UTC and shown in Estonian time.
@@ -105,19 +104,6 @@ export const WORK_TYPE_FILTER_LABELS: Record<WorkType, string> = {
 };
 
 export const ALL_FILTER_LABEL = "Kõik";
-
-export const COMPLETENESS_LABELS: Record<CompletenessKey, string> = {
-  faultCode: "Rikkekood",
-  description: "Algne kirjeldus",
-  visit: "Tehnikukülastus",
-  visitComment: "Viimase külastuse kommentaar",
-};
-
-export const COMPLETENESS_STATE_LABELS: Record<CompletenessState, string> = {
-  present: "olemas",
-  missing: "puudub",
-  notApplicable: "ei kohaldu",
-};
 
 const MONTH_FORMAT = new Intl.DateTimeFormat("et-EE", {
   timeZone: "UTC",

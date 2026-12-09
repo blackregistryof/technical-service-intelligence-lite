@@ -127,19 +127,13 @@ export function EarlierHistorySection({
         <dd className="text-slate-900">
           <time dateTime={isoDateTime(window.referenceTime)} className="font-medium">
             {formatDateTime(window.referenceTime)}
-          </time>{" "}
-          <span className="text-slate-600">(valitud rikketeate registreerimisaeg, Eesti aeg)</span>
+          </time>
         </dd>
         <dt className="text-slate-600">Ajaaken</dt>
         <dd className="text-slate-900">
-          {window.days} päeva: <time dateTime={isoDateTime(window.start)}>{formatDateTime(window.start)}</time> kuni
-          võrdlusajani; valitud rikketeade ja hilisemad kirjed ei kuulu siia
+          {window.days} päeva, alates <time dateTime={isoDateTime(window.start)}>{formatDateTime(window.start)}</time>
         </dd>
       </dl>
-
-      <p role="note" className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700">
-        Sama rikkekood tähendab, et registreeriti sama kood. See ei tõenda ühist tehnilist põhjust.
-      </p>
 
       {history.kind === "no-fault-code" ? (
         <p className="text-sm text-slate-700">
@@ -152,8 +146,7 @@ export function EarlierHistorySection({
             {history.faultCode}.
           </p>
           <p>
-            See ei tähenda, et seade oleks töökindel või et rike ei võiks korduda. Varasemad kirjed võivad olla
-            väljaspool valitud akent.{" "}
+            See ei tähenda, et seade oleks töökindel või et rike ei võiks korduda.{" "}
             <Link href={`/seadmed/${atmNumber}`} className={textLink}>
               Vaata automaadi {atmNumber} kogu ajalugu
             </Link>
@@ -161,9 +154,8 @@ export function EarlierHistorySection({
         </div>
       ) : (
         <div className="space-y-2">
-          <p className="text-sm text-slate-700" aria-live="polite">
-            Leitud {countFaultCalls(history.calls.length)}, uusimad eespool. Loendatakse töökäske, mitte
-            tehnikukülastusi.
+          <p className="text-sm font-medium text-slate-900" aria-live="polite">
+            Leitud {countFaultCalls(history.calls.length)}.
           </p>
           <ol className="space-y-2">
             {history.calls.map((call) => (
@@ -172,6 +164,27 @@ export function EarlierHistorySection({
           </ol>
         </div>
       )}
+
+      <p className="text-meta text-slate-600">Sama rikkekood ei tõenda ühist tehnilist põhjust.</p>
+
+      <details className="text-meta text-slate-700">
+        <summary className="cursor-pointer rounded-sm font-medium text-blue-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
+          Kuidas arvestatakse?
+        </summary>
+        <ul className="mt-1 list-disc space-y-0.5 pl-5">
+          <li>Võrdlusaeg on valitud rikketeate registreerimisaeg (Eesti aeg).</li>
+          <li>
+            Ajaaken algab samal kellaajal {window.days} kalendripäeva varem. Valitud rikketeade ja hilisemad kirjed ei
+            kuulu siia.
+          </li>
+          <li>
+            Arvestatakse sama automaadi rikketeateid, millel on sama registreeritud rikkekood. Loendatakse töökäske,
+            mitte tehnikukülastusi; hooldustööd ei kuulu siia.
+          </li>
+          <li>Sama kood tähendab, et registreeriti sama kood, mitte et tehniline põhjus oleks tõendatult sama.</li>
+          <li>Tühi tulemus ei tõenda töökindlust: varasemad kirjed võivad olla väljaspool valitud akent.</li>
+        </ul>
+      </details>
     </section>
   );
 }

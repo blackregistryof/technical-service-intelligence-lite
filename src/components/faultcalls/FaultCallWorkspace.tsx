@@ -2,6 +2,7 @@ import Link from "next/link";
 import { EarlierHistorySection } from "@/components/faultcalls/EarlierHistorySection";
 import { FaultCallDetail } from "@/components/faultcalls/FaultCallDetail";
 import { FaultCallList } from "@/components/faultcalls/FaultCallList";
+import { HandoverSection } from "@/components/faultcalls/HandoverSection";
 import { StatusFilter } from "@/components/faultcalls/StatusFilter";
 import { SearchForm } from "@/components/SearchForm";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -14,6 +15,8 @@ import {
 import { selectionState } from "@/lib/domain/selection";
 import type { FaultCallListItem, WorkOrder } from "@/lib/domain/types";
 import { describeFaultCallResult } from "@/lib/format";
+import { buildHandoverSummary } from "@/lib/handover";
+import { illustrativeDraftFor } from "@/lib/study/illustrative-drafts";
 import { faultCallDetailHref, faultCallListHref, withListParams } from "@/lib/links";
 import { textLink } from "@/components/ui/styles";
 
@@ -146,6 +149,15 @@ export function FaultCallWorkspace({
                     atmNumber={selected.atm.atmNumber}
                     hrefForWindow={(days) => faultCallDetailHref(selected.id, { ...listParams, window: days })}
                     hrefForCall={(id) => faultCallDetailHref(id, listParams)}
+                  />
+                ) : null
+              }
+              handover={
+                earlierHistory ? (
+                  <HandoverSection
+                    summary={buildHandoverSummary(selected, earlierHistory)}
+                    windowDays={earlierHistory.window.days}
+                    draft={illustrativeDraftFor(selected.id)}
                   />
                 ) : null
               }
