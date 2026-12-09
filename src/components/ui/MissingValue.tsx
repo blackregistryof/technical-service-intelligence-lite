@@ -1,14 +1,8 @@
-import { MissingIcon } from "@/components/ui/icons";
-
 /**
- * Standard marker for a value that is absent in the source data. Use it
- * instead of placeholders so that missing information is never disguised.
+ * Quiet text for a value that is absent in the source data. Use it instead of
+ * placeholders so that missing information is never disguised, without
+ * drawing more attention than the recorded values around it.
  */
 export function MissingValue({ children = "Puudub" }: { children?: React.ReactNode }) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded border border-dashed border-slate-300 px-1.5 py-0.5 text-xs italic text-slate-600">
-      <MissingIcon className="h-3 w-3" />
-      {children}
-    </span>
-  );
+  return <span className="text-sm italic text-slate-500">{children}</span>;
 }

@@ -3,12 +3,10 @@ import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StatusBadge, WorkTypeBadge } from "@/components/Badges";
 import { CodeChip } from "@/components/ui/CodeChip";
-import { CompletenessChips } from "@/components/ui/CompletenessChips";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MissingValue } from "@/components/ui/MissingValue";
 import { VisitItem } from "@/components/ui/VisitItem";
 import { createSyntheticRepository } from "@/lib/data/synthetic-repository";
-import { describeCompleteness } from "@/lib/domain/completeness";
 
 const repository = createSyntheticRepository();
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -37,6 +35,11 @@ describe("MissingValue and EmptyState", () => {
   it("label missing values explicitly", () => {
     assert.equal(text(render(<MissingValue />)), "Puudub");
     assert.equal(text(render(<MissingValue>Kommentaar puudub</MissingValue>)), "Kommentaar puudub");
+  });
+
+  it("render missing values as quiet text, not as a decorative badge", () => {
+    const html = render(<MissingValue>Kommentaar puudub</MissingValue>);
+    assert.equal(html, '<span class="text-sm italic text-slate-500">Kommentaar puudub</span>');
   });
 
   it("render an Estonian empty state as a status message", () => {
@@ -102,23 +105,5 @@ describe("VisitItem", () => {
         if (visit.originalComment) assert.ok(content.includes(visit.originalComment), visit.id);
       });
     }
-  });
-});
-
-describe("CompletenessChips", () => {
-  it("describes WO-27520 in Estonian text, not colour alone", async () => {
-    const workOrder = (await repository.getWorkOrder("syn-wo-wo-27520"))!;
-    const content = text(render(<CompletenessChips items={describeCompleteness(workOrder)} />));
-    assert.equal(
-      content,
-      "Rikkekood : olemas Algne kirjeldus : olemas Tehnikukülastus : olemas Viimase külastuse kommentaar – puudub",
-    );
-  });
-
-  it("marks not-applicable items for an open call without visits", async () => {
-    const workOrder = (await repository.getWorkOrder("syn-wo-wo-27602"))!;
-    const content = text(render(<CompletenessChips items={describeCompleteness(workOrder)} />));
-    assert.ok(content.includes("Tehnikukülastus – puudub"));
-    assert.ok(content.includes("Viimase külastuse kommentaar – ei kohaldu"));
   });
 });

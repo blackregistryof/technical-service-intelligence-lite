@@ -127,7 +127,9 @@ describe("detail order and recorded actions", () => {
     const { html, content } = await renderWorkspace({ id: "syn-wo-wo-27520" });
     assert.ok(text(sectionHtml(html, "praegune-pealkiri")).includes("Viimase külastuse tulemus Ootel – kolmas osapool"));
     assert.ok(text(sectionHtml(html, "kylastused-pealkiri")).includes("Kommentaar puudub"));
-    assert.ok(content.includes("Viimase külastuse kommentaar – puudub"));
+    // The redundant completeness badges are gone; missing values are quiet text.
+    assert.ok(!content.includes("Registreeritud ja puuduv info"));
+    assert.ok(!html.includes("border-dashed border-slate-300"));
   });
 
   it("uses the same wording for every status, omits it without visits, and never claims a hold reason", async () => {
@@ -175,14 +177,14 @@ describe("earlier same-code history in the workspace", () => {
     const content = text(section);
     for (const expected of [
       "Rikkekood F-DISP-01 Sularaha väljastusmooduli tõrge",
-      "Võrdlusaeg 21.10.2026 11:50 (valitud rikketeate registreerimisaeg, Eesti aeg)",
-      "30 päeva: 21.09.2026 11:50 kuni võrdlusajani",
-      "Sama rikkekood tähendab, et registreeriti sama kood. See ei tõenda ühist tehnilist põhjust.",
-      "Leitud 1 rikketeade",
+      "Võrdlusaeg 21.10.2026 11:50",
+      "Ajaaken 30 päeva, alates 21.09.2026 11:50",
+      "Leitud 1 rikketeade.",
       "WO-27015",
       "Vahetatud kasseti 3 andur, tehtud täielik test.",
       "(3 tehnikukülastust)",
       "R-PART",
+      "Sama rikkekood ei tõenda ühist tehnilist põhjust.",
     ]) {
       assert.ok(content.includes(expected), expected);
     }
@@ -210,7 +212,7 @@ describe("earlier same-code history in the workspace", () => {
         aken,
       );
       assert.ok(content.includes("See ei tähenda, et seade oleks töökindel või et rike ei võiks korduda."), aken);
-      assert.ok(content.includes("Varasemad kirjed võivad olla väljaspool valitud akent."), aken);
+      assert.ok(content.includes("varasemad kirjed võivad olla väljaspool valitud akent."), aken);
       assert.ok(!content.includes("WO-25811"), "the older record is outside every window");
       assert.ok(hrefs(section).includes("/seadmed/ATM-0102"), aken);
       assert.ok(!/töökindel seade|usaldusväärne|ei ole kunagi|rikkevaba/i.test(content), aken);
@@ -254,6 +256,73 @@ describe("earlier same-code history in the workspace", () => {
     assert.ok(content.includes("Kood puudub"));
     assert.ok(content.includes("Valitud rikketeatel ei ole rikkekoodi, seega sama koodiga varasemaid rikketeateid ei otsita."));
     assert.ok(!content.includes("Leitud"));
+  });
+
+  it("keeps window, code and result visible and the counting rules in a closed 'Kuidas arvestatakse?'", async () => {
+    const { html } = await renderWorkspace({ id: "syn-wo-wo-27480" });
+    const section = sectionHtml(html, "varasem-pealkiri");
+    const detailsAt = section.indexOf("<details");
+    assert.ok(detailsAt > 0);
+    assert.doesNotMatch(section, /<details[^>]*\sopen/);
+    const visible = text(section.slice(0, detailsAt));
+    const rules = text(section.slice(detailsAt));
+    for (const shown of ["Ajaaken 30 päeva", "F-DISP-01", "Leitud 1 rikketeade.", "Sama rikkekood ei tõenda ühist tehnilist põhjust."]) {
+      assert.ok(visible.includes(shown), shown);
+    }
+    assert.ok(rules.startsWith("Kuidas arvestatakse?"));
+    for (const moved of ["Eesti aeg", "Valitud rikketeade ja hilisemad kirjed ei kuulu siia", "Loendatakse töökäske, mitte tehnikukülastusi"]) {
+      assert.ok(rules.includes(moved), moved);
+      assert.ok(!visible.includes(moved), `${moved} is not repeated outside the details`);
+    }
+  });
+});
+
+describe("handover summary in the workspace", () => {
+  const handoverHtml = (html: string) => {
+    const start = html.indexOf("Tehnikule edastatav kokkuvõte");
+    return start === -1 ? "" : html.slice(html.lastIndexOf("<details", start), html.indexOf("</details>", start) + 10);
+  };
+  const textareas = (html: string) => [...html.matchAll(/<textarea[^>]*>([\s\S]*?)<\/textarea>/g)].map((m) => decode(m[1]));
+
+  it("is a closed, expandable block after the history, with a copyable factual summary", async () => {
+    const { html } = await renderWorkspace({ id: "syn-wo-wo-27480" });
+    const block = handoverHtml(html);
+    assert.ok(block.startsWith("<details"));
+    assert.doesNotMatch(block, /^<details[^>]*\sopen/);
+    assert.ok(html.indexOf("Tehnikule edastatav kokkuvõte") > html.indexOf('id="varasem-pealkiri"'));
+    const [summary] = textareas(block);
+    assert.ok(summary.startsWith("TEHNIKULE EDASTATAV KOKKUVÕTE (registreeritud andmed)"));
+    assert.ok(summary.includes("Rikketeade: WO-27480 (allikas TSI-SYNTH, ID syn-wo-wo-27480)"));
+    assert.ok(summary.includes("- WO-27015 (syn-wo-wo-27015)"));
+    assert.match(block, /<textarea[^>]*readOnly=""|<textarea[^>]*readonly=""/i);
+    assert.match(block, />Kopeeri kokkuvõte</);
+    assert.match(block, /role="status"[^>]*aria-live="polite"/);
+  });
+
+  it("follows the selected window", async () => {
+    const [seven] = textareas(handoverHtml((await renderWorkspace({ id: "syn-wo-wo-27480", aken: "7" })).html));
+    assert.ok(seven.includes("(7 päeva enne võrdlusaega 21.10.2026 11:50; aken alates 14.10.2026 11:50)"));
+    assert.ok(!seven.includes("WO-27015"));
+    const [ninety] = textareas(handoverHtml((await renderWorkspace({ id: "syn-wo-wo-27480", aken: "90" })).html));
+    assert.ok(ninety.includes("- WO-27015 (syn-wo-wo-27015)"));
+  });
+
+  it("shows a separately labelled illustrative draft only for S1 and S2, with its origin statement", async () => {
+    for (const [id, scenario] of [["syn-wo-wo-27455", "S1"], ["syn-wo-wo-27480", "S2"]] as const) {
+      const block = handoverHtml((await renderWorkspace({ id })).html);
+      const content = text(block);
+      assert.ok(content.includes(`Illustratiivne juhise mustand (uuringu stsenaarium ${scenario})`), id);
+      assert.ok(content.includes("Eelnevalt kirjutatud uuringu sisu. Ei ole tehisintellekti väljund ega kinnitatud remondijuhis"), id);
+      const [summary, draft] = textareas(block);
+      assert.ok(draft.startsWith(`ILLUSTRATIIVNE JUHISE MUSTAND (uuringu stsenaarium ${scenario}`), id);
+      assert.ok(!summary.includes("ILLUSTRATIIVNE"), "the draft is never part of the factual summary");
+      assert.match(block, />Kopeeri mustand</);
+    }
+    for (const id of ["syn-wo-wo-27520", "syn-wo-wo-27015", "syn-wo-wo-27602"]) {
+      const block = handoverHtml((await renderWorkspace({ id })).html);
+      assert.equal(textareas(block).length, 1, id);
+      assert.ok(!text(block).includes("Illustratiivne"), id);
+    }
   });
 });
 

@@ -100,15 +100,6 @@ export function CheckIcon(props: IconProps) {
   );
 }
 
-/** Missing value: dashed circle. */
-export function MissingIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="8" cy="8" r="6.25" strokeDasharray="2.5 2" />
-    </Svg>
-  );
-}
-
 export function StatusIcon({ status, ...props }: IconProps & { status: WorkOrderStatus }) {
   if (status === "OPEN") return <OpenIcon {...props} />;
   if (status === "HOLD") return <HoldIcon {...props} />;

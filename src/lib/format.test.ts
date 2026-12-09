@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  COMPLETENESS_LABELS,
-  COMPLETENESS_STATE_LABELS,
   countFaultCalls,
   countVisits,
   countWorkOrders,
@@ -40,22 +38,6 @@ describe("formatMonthKey", () => {
     assert.equal(formatMonthKey("2026-09"), "September 2026");
     assert.equal(formatMonthKey("2026-03"), "Märts 2026");
     assert.equal(formatMonthKey("2027-01"), "Jaanuar 2027");
-  });
-});
-
-describe("completeness labels", () => {
-  it("has an Estonian label for every check and state", () => {
-    assert.deepEqual(Object.keys(COMPLETENESS_LABELS), [
-      "faultCode",
-      "description",
-      "visit",
-      "visitComment",
-    ]);
-    assert.deepEqual(COMPLETENESS_STATE_LABELS, {
-      present: "olemas",
-      missing: "puudub",
-      notApplicable: "ei kohaldu",
-    });
   });
 });
 
